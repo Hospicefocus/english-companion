@@ -130,6 +130,20 @@ async function finishActivity() {
     try { new Notification("English Companion",{body:ACTIVITIES[current].name+" terminée. Well done!"}); } catch {}
   }
 }
+function completeAndNext() {
+  const done = todayDone();
+  if (!done.includes(current)) {
+    progress.daily[todayKey()] = [...done,current].sort((a,b)=>a-b);
+    save(); renderTasks();
+    if (session) syncProgress();
+  }
+  if (current >= ACTIVITIES.length-1) {
+    stopTicker(); timerState = "idle"; deadline = null; remaining = 0; renderTimer();
+    $("#timer-note").textContent = "Bravo ! Les 5 activités du jour sont terminées.";
+    return;
+  }
+  selectActivity(current+1); startTimer();
+}
 function selectActivity(index) {
   if (timerState === "running") { timerState = "paused"; stopTicker(); deadline = null; }
   current=index; remaining=ACTIVITIES[current].minutes*60; timerState="idle"; deadline=null; stopTicker();
@@ -314,8 +328,14 @@ $("#listen-transcript").addEventListener("click",()=>{
 });
 document.querySelectorAll("[data-lesson-done]").forEach(button=>button.addEventListener("click",()=>{
   const id=Number(button.dataset.lessonDone);
-  lessonState.done=lessonState.done.includes(id)?lessonState.done.filter(x=>x!==id):[...lessonState.done,id];
+  const wasDone=lessonState.done.includes(id);
+  lessonState.done=wasDone?lessonState.done.filter(x=>x!==id):[...lessonState.done,id];
   saveLessonState();renderLesson();if(session)syncProgress();
+  if(!wasDone&&id===current&&timerState!=="idle"){
+    completeAndNext();
+    const next=document.querySelectorAll(".lesson-card")[current];
+    if(next&&next.offsetParent!==null)next.scrollIntoView({behavior:"smooth",block:"start"});
+  }
 }));
 ["listen-answer","reading-answer","writing-answer"].forEach(id=>$("#"+id).addEventListener("input",event=>{
   const key=id==="listen-answer"?"listen":id==="reading-answer"?"reading":"writing";
@@ -335,6 +355,7 @@ document.querySelectorAll(".task").forEach(el=>el.addEventListener("click",()=>s
 $("#start-btn").addEventListener("click",startTimer);
 $("#reset-btn").addEventListener("click",()=>{stopTicker();timerState="idle";deadline=null;remaining=ACTIVITIES[current].minutes*60;renderTimer();});
 $("#skip-btn").addEventListener("click",nextActivity);
+document.addEventListener("ec:complete-next",completeAndNext);
 $("#sign-in-btn").addEventListener("click",()=>authAction("signin"));
 $("#sign-up-btn").addEventListener("click",()=>authAction("signup"));
 $("#sync-now-btn").addEventListener("click",syncProgress);
